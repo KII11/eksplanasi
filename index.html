@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kuis-Interaktif</title>
+  <meta name="description" content="Kuis ramah SD: daring, pandemi, aplikasi, iklan, ekosistem, literasi, digital. Pop-up umpan balik benar/salah.">
+  <style>
+    :root{
+      --bg:#f6fbff; --card:#fff; --muted:#6b7280; --text:#05203a;
+      --accent1:#06b6d4; --accent2:#4f46e5; --good:#10b981; --bad:#ef4444;
+      --radius:14px; --shadow:0 12px 40px rgba(2,6,23,0.06);
+      --maxwidth:860px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background: linear-gradient(180deg,#e8f7ff 0%,var(--bg) 40%);
+      color:var(--text); min-height:100vh; display:flex;align-items:center;justify-content:center;padding:32px;
+    }
+    .wrap{width:100%;max-width:var(--maxwidth)}
+    header{display:flex;gap:14px;align-items:center;margin-bottom:18px}
+    .logo{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent2),var(--accent1));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;box-shadow:0 10px 30px rgba(79,70,229,0.16)}
+    h1{margin:0;font-size:20px}
+    p.subtitle{margin:0;color:var(--muted);font-size:14px}
+
+    /* card */
+    .card{background:var(--card);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);border:1px solid rgba(2,6,23,0.04)}
+    .center-card{display:flex;flex-direction:column;gap:14px}
+
+    .question-area{padding:18px;background:linear-gradient(180deg,#ffffff, #fbfdff);border-radius:12px;border:1px solid rgba(2,6,23,0.03)}
+    .question{font-size:20px;margin:0;color:var(--text);line-height:1.3}
+    .hint{color:var(--muted);font-size:13px;margin-top:6px}
+
+    .options{display:grid;gap:12px;margin-top:8px}
+    .option{
+      display:flex;align-items:center;gap:12px;padding:14px;border-radius:12px;border:1px solid rgba(2,6,23,0.06);
+      background:linear-gradient(180deg, #ffffff, #fbfdff);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;outline:none;
+      box-shadow:0 6px 18px rgba(2,6,23,0.04);
+    }
+    .option:hover{transform:translateY(-4px)}
+    .option:focus{box-shadow:0 0 0 6px rgba(79,70,229,0.10)}
+    .option .label{flex:1;font-weight:700;color:var(--text);font-size:16px}
+    .option.correct{border-color:rgba(16,185,129,0.16);background:linear-gradient(90deg, rgba(16,185,129,0.04), transparent)}
+    .option.wrong{border-color:rgba(239,68,68,0.12);background:linear-gradient(90deg, rgba(239,68,68,0.04), transparent)}
+
+    .controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px}
+    .left{display:flex;gap:8px;align-items:center}
+    .pill{background:rgba(2,6,23,0.04);padding:8px 10px;border-radius:10px;font-size:13px;color:var(--muted)}
+    .btn{background:linear-gradient(90deg,var(--accent2),var(--accent1));color:white;padding:10px 14px;border-radius:12px;border:none;cursor:pointer;font-weight:800}
+    .btn.ghost{background:transparent;border:1px solid rgba(2,6,23,0.06);color:var(--muted)}
+
+    footer{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:8px}
+
+    /* small modal for feedback (centered) */
+    .modal-overlay{position:fixed;inset:0;background:rgba(2,6,23,0.35);display:none;align-items:center;justify-content:center;padding:20px;z-index:80}
+    .modal-overlay.show{display:flex}
+    .modal{width:100%;max-width:520px;background:var(--card);padding:18px;border-radius:12px;box-shadow:var(--shadow);border:1px solid rgba(2,6,23,0.04)}
+    .modal .title{font-size:18px;margin:0}
+    .modal .explain{color:var(--muted);margin-top:8px}
+    .modal .result-badge{display:inline-block;padding:8px 12px;border-radius:999px;font-weight:800;margin-top:12px}
+
+    /* review modal */
+    .review-list{display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow:auto;padding-right:6px}
+
+    /* confetti canvas */
+    #confettiCanvas{position:fixed;left:0;top:0;pointer-events:none;width:100%;height:100%;z-index:70}
+
+    @media (max-width:520px){
+      .option .label{font-size:15px}
+      .question{font-size:18px}
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <div class="wrap">
+    <header>
+      <div class="logo">KP</div>
+      <div>
+        <h1>Kuis</h1>
+      </div>
+    </header>
+
+    <main class="card center-card" role="main" aria-labelledby="mainTitle">
+      <div id="mainTitle" style="display:none">Kuis</div>
+
+      <!-- question card -->
+      <section class="question-area" aria-live="polite">
+        <p id="questionText" class="question">Tekan MULAI untuk memulai kuis.</p>
+
+        <div id="options" class="options" role="list" aria-label="Pilihan jawaban"></div>
+
+        <div class="controls">
+          <div class="left">
+            <div class="pill">Soal: <strong id="qIndex">0</strong>/<strong id="qTotal">0</strong></div>
+            <div class="pill">Waktu: <strong id="timer">00:00</strong></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn ghost" id="btnSkip">Lewati</button>
+            <button class="btn" id="btnNext">MULAI</button>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <div class="pill" id="scoreText">Skor: 0</div>
+        <div class="muted" style="color:var(--muted)">Selesaikan semua soal untuk melihat ringkasan akhir.</div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- small feedback modal (benar / salah) -->
+  <div class="modal-overlay" id="feedbackModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle" class="title">Feedback</h3>
+      <div id="modalBadge"></div>
+      <p id="modalExplain" class="explain"></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+        <button class="btn ghost" id="modalClose">Tutup</button>
+        <button class="btn" id="modalNext">LANJUT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- review modal after finish -->
+  <div class="modal-overlay" id="reviewModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+      <h3 id="reviewTitle">Tinjauan Hasil</h3>
+      <div id="reviewList" class="review-list" aria-live="polite"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+        <button class="btn ghost" id="closeReview">Tutup</button>
+        <button class="btn" id="saveBtn">Simpan Hasil</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const questions = [
+  {
+    id: 1,
+    q: "Teks eksplanasi bertujuan untuk …",
+    options: [
+      "Menghibur pembaca",
+      "Menceritakan pengalaman pribadi",
+      "Menjelaskan proses terjadinya suatu peristiwa",
+      "Mengajak pembaca berpendapat"
+    ],
+    answer: 2,
+    explain: "Teks eksplanasi berfungsi untuk menjelaskan proses terjadinya suatu peristiwa."
+  },
+  {
+    id: 2,
+    q: "Peristiwa yang dibahas dalam teks eksplanasi tersebut adalah …",
+    options: [
+      "Proses terjadinya hujan",
+      "Proses terjadinya banjir",
+      "Pertumbuhan tanaman",
+      "Pergantian siang dan malam"
+    ],
+    answer: 0,
+    explain: "Teks menjelaskan tahapan terjadinya hujan."
+  },
+  {
+    id: 3,
+    q: "Bagian awal teks eksplanasi yang berisi gambaran umum peristiwa disebut …",
+    options: [
+      "Penutup",
+      "Rangkaian sebab-akibat",
+      "Identifikasi fenomena",
+      "Kesimpulan"
+    ],
+    answer: 2,
+    explain: "Identifikasi fenomena berisi pengenalan peristiwa yang akan dijelaskan."
+  },
+  {
+    id: 4,
+    q: "Proses terjadinya hujan diawali dengan …",
+    options: [
+      "Turunnya air ke bumi",
+      "Pembentukan awan",
+      "Penguapan air oleh panas matahari",
+      "Angin bertiup kencang"
+    ],
+    answer: 2,
+    explain: "Hujan diawali dengan penguapan air karena panas matahari."
+  },
+  {
+    id: 5,
+    q: "Uap air yang naik ke udara kemudian akan …",
+    options: [
+      "Langsung turun sebagai hujan",
+      "Menghilang",
+      "Mendingin dan membentuk awan",
+      "Menjadi angin"
+    ],
+    answer: 2,
+    explain: "Uap air yang mendingin akan membentuk awan."
+  },
+  {
+    id: 6,
+    q: "Hujan terjadi ketika …",
+    options: [
+      "Matahari bersinar terang",
+      "Awan berwarna putih",
+      "Butiran air di awan terlalu berat",
+      "Udara menjadi panas"
+    ],
+    answer: 2,
+    explain: "Air hujan turun ketika butiran air di awan tidak dapat ditahan lagi."
+  },
+  {
+    id: 7,
+    q: "Bagian teks eksplanasi yang menjelaskan urutan proses disebut …",
+    options: [
+      "Identifikasi fenomena",
+      "Penutup",
+      "Rangkaian sebab-akibat",
+      "Judul"
+    ],
+    answer: 2,
+    explain: "Rangkaian sebab-akibat berisi penjelasan proses terjadinya peristiwa."
+  },
+  {
+    id: 8,
+    q: "Penutup dalam teks eksplanasi berfungsi untuk …",
+    options: [
+      "Menambah cerita baru",
+      "Menyimpulkan peristiwa",
+      "Menjelaskan tokoh",
+      "Mengubah topik"
+    ],
+    answer: 1,
+    explain: "Penutup berisi kesimpulan dari proses yang telah dijelaskan."
+  },
+  {
+    id: 9,
+    q: "Teks eksplanasi disusun berdasarkan …",
+    options: [
+      "Imajinasi penulis",
+      "Pendapat pribadi",
+      "Fakta dan peristiwa nyata",
+      "Cerita khayalan"
+    ],
+    answer: 2,
+    explain: "Teks eksplanasi bersifat faktual dan berdasarkan kejadian nyata."
+  },
+  {
+    id: 10,
+    q: "Urutan penjelasan dalam teks eksplanasi harus bersifat …",
+    options: [
+      "Acak",
+      "Bebas",
+      "Runtut dan logis",
+      "Singkat saja"
+    ],
+    answer: 2,
+    explain: "Urutan yang runtut dan logis memudahkan pembaca memahami proses."
+  }
+];
+
+
+    // state
+    let idx = 0, score = 0, started = false, startTime = null, timerInterval = null;
+    const total = questions.length;
+    let answers = Array(total).fill(null);
+
+    // elements
+    const qIndexEl = document.getElementById('qIndex');
+    const qTotalEl = document.getElementById('qTotal');
+    const questionText = document.getElementById('questionText');
+    const optionsEl = document.getElementById('options');
+    const hintText = document.getElementById('hintText');
+    const scoreText = document.getElementById('scoreText');
+    const progressTimer = document.getElementById('timer');
+    const btnNext = document.getElementById('btnNext');
+    const btnSkip = document.getElementById('btnSkip');
+
+    const feedbackModal = document.getElementById('feedbackModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBadge = document.getElementById('modalBadge');
+    const modalExplain = document.getElementById('modalExplain');
+    const modalClose = document.getElementById('modalClose');
+    const modalNext = document.getElementById('modalNext');
+
+    const reviewModal = document.getElementById('reviewModal');
+    const reviewList = document.getElementById('reviewList');
+    const closeReview = document.getElementById('closeReview');
+    const saveBtn = document.getElementById('saveBtn');
+
+    const confettiCanvas = document.getElementById('confettiCanvas');
+
+    qTotalEl.textContent = total;
+
+    // timer
+    function startTimer() {
+      startTime = Date.now();
+      timerInterval = setInterval(()=> {
+        const diff = Date.now() - startTime;
+        const s = Math.floor(diff/1000) % 60;
+        const m = Math.floor(diff/60000);
+        progressTimer.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      }, 300);
+    }
+    function stopTimer(){ clearInterval(timerInterval); timerInterval = null; }
+
+    // init
+    function init(){
+      idx = 0; score = 0; started = false; answers = Array(total).fill(null);
+      questionText.textContent = 'Tekan MULAI untuk memulai kuis.';
+      optionsEl.innerHTML = '';
+      scoreText.textContent = 'Skor: 0';
+      qIndexEl.textContent = 0;
+      progressTimer.textContent = '00:00';
+      btnNext.textContent = 'MULAI';
+      hintText.textContent = 'Klik pilihan yang kamu anggap benar. Setelah memilih, akan muncul popup jawaban.';
+      stopTimer();
+    }
+
+    // render question (options as big buttons)
+    function renderQuestion(){
+      const q = questions[idx];
+      questionText.textContent = q.q;
+      optionsEl.innerHTML = '';
+      q.options.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'option';
+        btn.type = 'button';
+        btn.innerHTML = `<div class="label">${opt}</div>`;
+        btn.addEventListener('click', ()=> handleAnswer(i, btn));
+        btn.addEventListener('keydown', (e)=> { if(e.key === 'Enter') handleAnswer(i, btn); });
+        optionsEl.appendChild(btn);
+      });
+      qIndexEl.textContent = idx + 1;
+    }
+
+    // handle answer selection -> show popup feedback
+    function handleAnswer(choice, btnEl){
+      if(!started) return;
+      // prevent double click: disable options
+      Array.from(optionsEl.children).forEach(c => c.style.pointerEvents = 'none');
+
+      answers[idx] = choice;
+      const q = questions[idx];
+      const correct = choice === q.answer;
+
+      // update score and visual on button (but main feedback via modal)
+      if(correct){
+        score += 10;
+        btnEl.classList.add('correct');
+      } else {
+        btnEl.classList.add('wrong');
+        // highlight correct choice visually (but still use modal)
+        const correctEl = optionsEl.children[q.answer];
+        if(correctEl) correctEl.classList.add('correct');
+      }
+      scoreText.textContent = 'Skor: ' + score;
+
+      // show modal feedback
+      showFeedbackModal(correct, q.explain);
+    }
+
+    // show feedback modal
+    function showFeedbackModal(isCorrect, explanation){
+      modalTitle.textContent = isCorrect ? 'Jawaban Benar!' : 'Jawaban Salah';
+      modalBadge.innerHTML = `<div class="result-badge" style="background:${isCorrect? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.08)'};color:${isCorrect? 'var(--good)': 'var(--bad)'};padding:8px 12px;border-radius:999px;display:inline-block;font-weight:800">${isCorrect? 'Benar' : 'Salah'}</div>`;
+      modalExplain.textContent = explanation;
+      feedbackModal.classList.add('show'); feedbackModal.setAttribute('aria-hidden','false');
+      modalNext.focus();
+    }
+
+    function closeFeedbackModal(){
+      feedbackModal.classList.remove('show'); feedbackModal.setAttribute('aria-hidden','true');
+    }
+
+    // go to next question (from modal)
+    function nextFromModal(){
+      closeFeedbackModal();
+      if(idx < total - 1){
+        idx++; renderQuestion();
+        // re-enable options
+        Array.from(optionsEl.children).forEach(c => c.style.pointerEvents = 'auto');
+      } else {
+        finishQuiz();
+      }
+    }
+
+    function nextHandler(){
+      if(!started){
+        started = true; idx = 0; score = 0; answers = Array(total).fill(null);
+        btnNext.textContent = 'LANJUT'; renderQuestion(); startTimer(); return;
+      }
+      // if user hasn't answered current question, treat as skipped and go to next
+      if(answers[idx] === null){
+        // mark skipped visually? just proceed
+      }
+      if(idx < total - 1){
+        idx++; renderQuestion();
+      } else {
+        finishQuiz();
+      }
+    }
+
+    function skipHandler(){
+      if(!started){
+        // start and skip first
+        started = true; idx = 0; answers = Array(total).fill(null); btnNext.textContent='LANJUT'; renderQuestion(); startTimer(); return;
+      }
+      // mark skip as null explicitly then next
+      answers[idx] = null;
+      if(idx < total - 1){
+        idx++; renderQuestion();
+      } else finishQuiz();
+    }
+
+    // finish - show review
+    function finishQuiz(){
+      started = false;
+      stopTimer();
+      showReview();
+      // confetti if good score
+      const max = total * 10;
+      if(score >= Math.round(max * 0.8)) runConfetti();
+    }
+
+    // review modal
+    function showReview(){
+      reviewList.innerHTML = '';
+      const header = document.createElement('div');
+      header.style.display = 'flex';
+      header.style.justifyContent = 'space-between';
+      header.style.alignItems = 'center';
+      header.style.marginBottom = '8px';
+      header.innerHTML = `<div><strong>Skor akhir: ${score}</strong></div><div style="color:var(--muted)">Waktu: ${progressTimer.textContent}</div>`;
+      reviewList.appendChild(header);
+
+      questions.forEach((q,i) => {
+        const user = answers[i];
+        const ok = user === q.answer;
+        const item = document.createElement('div');
+        item.style.display = 'flex';
+        item.style.justifyContent = 'space-between';
+        item.style.alignItems = 'center';
+        item.style.padding = '10px';
+        item.style.borderRadius = '10px';
+        item.style.border = '1px dashed rgba(2,6,23,0.04)';
+        item.innerHTML = `<div style="max-width:70%"><strong>Soal ${i+1}:</strong> ${q.q}<div style="margin-top:6px;color:var(--muted)">Penjelasan: ${q.explain}</div></div>
+                          <div style="text-align:right"><div style="font-weight:800;color:${ok? 'var(--good)': 'var(--bad)'}">${ok? 'Benar' : 'Salah'}</div>
+                          <div style="margin-top:6px;color:var(--muted)">Jawabanmu: ${user===null? 'Dilewati' : q.options[user]}</div></div>`;
+        reviewList.appendChild(item);
+      });
+
+      reviewModal.classList.add('show'); reviewModal.setAttribute('aria-hidden','false');
+    }
+
+    function closeReviewModal(){
+      reviewModal.classList.remove('show'); reviewModal.setAttribute('aria-hidden','true');
+    }
+
+    function saveResults(){
+      const lines = [`Hasil Kuis`, `Skor: ${score}`, `Waktu: ${progressTimer.textContent}`, ''];
+      questions.forEach((q,i) => {
+        const user = answers[i];
+        lines.push(`Soal ${i+1}: ${q.q}`);
+        lines.push(`Jawaban benar: ${q.options[q.answer]}`);
+        lines.push(`Jawabanmu: ${user===null? 'Dilewati' : q.options[user]}`);
+        lines.push(`Penjelasan: ${q.explain}`);
+        lines.push('---');
+      });
+      const blob = new Blob([lines.join('\n')], {type:'text/plain'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hasil_kuis.txt'; a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    /* confetti (simple canvas) */
+    function runConfetti(){
+      const c = confettiCanvas; const ctx = c.getContext('2d'); const DPR = window.devicePixelRatio || 1;
+      function resize(){ c.width = innerWidth * DPR; c.height = innerHeight * DPR; c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px'; ctx.setTransform(DPR,0,0,DPR,0,0); }
+      resize(); window.addEventListener('resize', resize);
+      const pieces = []; const colors = ['#06b6d4','#4f46e5','#10b981','#f59e0b','#ef4444'];
+      for(let i=0;i<140;i++){
+        pieces.push({
+          x: Math.random()*innerWidth, y: -Math.random()*innerHeight,
+          w: 6+Math.random()*10, h: 8+Math.random()*12,
+          dx: -2 + Math.random()*4, dy: 2 + Math.random()*6,
+          rot: Math.random()*360, dr: -6 + Math.random()*12,
+          color: colors[Math.floor(Math.random()*colors.length)]
+        });
+      }
+      let start = null;
+      function draw(ts){
+        if(!start) start = ts;
+        ctx.clearRect(0,0,innerWidth,innerHeight);
+        for(const p of pieces){
+          p.x += p.dx; p.y += p.dy; p.rot += p.dr;
+          ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot*Math.PI/180);
+          ctx.fillStyle = p.color; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore();
+        }
+        if((ts - start) < 3000) requestAnimationFrame(draw); else ctx.clearRect(0,0,innerWidth,innerHeight);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    // events
+    btnNext.addEventListener('click', () => nextHandler());
+    btnSkip.addEventListener('click', () => skipHandler());
+
+    modalClose.addEventListener('click', () => { closeFeedbackModal(); /* re-enable options in case user closed */ Array.from(optionsEl.children).forEach(c => c.style.pointerEvents = 'auto'); });
+    modalNext.addEventListener('click', () => nextFromModal());
+
+    closeReview.addEventListener('click', () => closeReviewModal());
+    saveBtn.addEventListener('click', () => saveResults());
+
+    // keyboard shortcuts: space to start, n = next, s = skip
+    document.addEventListener('keydown', (e) => {
+      if(e.key === ' ' && !started){ e.preventDefault(); nextHandler(); }
+      if(e.key.toLowerCase() === 'n') nextHandler();
+      if(e.key.toLowerCase() === 's') skipHandler();
+      if(e.key === 'Escape'){
+        if(feedbackModal.classList.contains('show')) closeFeedbackModal();
+        if(reviewModal.classList.contains('show')) closeReviewModal();
+      }
+    });
+
+    // init app
+    init();
+  </script>
+</body>
+</html>
